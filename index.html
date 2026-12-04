@@ -95,8 +95,8 @@
 
   /* Barra inferior */
   nav.nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--superficie); border-top: 1px solid var(--linea); padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 5; }
-  nav.nav .interior { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr 1fr; }
-  nav.nav button { border: 0; background: transparent; color: var(--tinta-suave); font: inherit; font-weight: 600; font-size: 15px; padding: 16px 6px; cursor: pointer; border-top: 3px solid transparent; }
+  nav.nav .interior { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+  nav.nav button { border: 0; background: transparent; color: var(--tinta-suave); font: inherit; font-weight: 600; font-size: 14px; padding: 16px 2px; cursor: pointer; border-top: 3px solid transparent; }
   nav.nav button[aria-current="page"] { color: var(--tinta); border-top-color: var(--accion); }
 
   /* Resumen */
@@ -142,12 +142,17 @@
   .monto.chico { margin-top: 16px; }
   .monto.chico input { font-size: 34px; }
   .monto.chico .moneda { font-size: 18px; }
+  #lpForm p.chica { font-size: 13px; color: var(--tinta-suave); margin: 10px 0 0; }
   button.guardar.menor { margin-top: 18px; font-size: 16px; padding: 14px; }
 
   #lpMetas .sub { margin-bottom: 10px; }
   #metaDetalle { margin-top: 14px; }
   #metaDetalle p { margin: 12px 0 0; font-size: 15px; }
   #metaDetalle p.chica { font-size: 13px; color: var(--tinta-suave); }
+
+  #pantallaAjustes p { margin: 0 0 6px; font-size: 15px; }
+  #pantallaAjustes p.chica { font-size: 13px; color: var(--tinta-suave); }
+  #pantallaAjustes label.campo:first-of-type { margin-top: 14px; }
   @media (prefers-reduced-motion: no-preference) {
     .aviso { transition: color .15s; }
   }
@@ -208,6 +213,7 @@
       <div class="ciclo">Ciclo <b id="resCiclo">—</b></div>
       <button id="btnActualizar" class="link">Actualizar</button>
     </header>
+    <div id="resAlerta" class="alerta oculto" role="alert"></div>
     <div class="saldo-bloque">
       <div class="etq">Saldo actual</div>
       <div class="saldo" id="resSaldo">—</div>
@@ -216,6 +222,15 @@
       <div class="fila-tot"><span>Gastado en el ciclo</span><b id="resTotTxt">—</b></div>
       <div class="pista"><div id="resTotBar" style="width:0%"></div></div>
       <div id="resTotNota" class="nota"></div>
+    </div>
+    <div class="tarjeta" id="resRitmo">
+      <div class="fila-tot"><span>Gastado (sin alquiler ni ahorro)</span><b id="ritGasto">—</b></div>
+      <div class="pista"><div id="ritGastoBar" style="width:0%"></div></div>
+      <div id="ritGastoNota" class="nota"></div>
+      <div class="fila-tot" style="margin-top:16px"><span>Días del ciclo</span><b id="ritDias">—</b></div>
+      <div class="pista"><div id="ritDiasBar" style="width:0%"></div></div>
+      <div id="ritDiasNota" class="nota"></div>
+      <div id="ritDif" class="nota" style="margin-top:12px"></div>
     </div>
     <h2 class="sub">Por categoría</h2>
     <div id="resLista"></div>
@@ -242,8 +257,13 @@
       <div id="avisoMetas" class="aviso" role="status"></div>
     </div>
     <details class="tarjeta" id="lpForm">
-      <summary>Agregar ingreso o gasto a un mes</summary>
+      <summary>Registrar en largo plazo</summary>
       <div class="cuerpo">
+        <div class="tipo" role="group" aria-label="Qué quieres registrar">
+          <button id="modoReal" aria-pressed="true">Ya pasó</button>
+          <button id="modoProy" aria-pressed="false">Proyección</button>
+        </div>
+        <p id="notaModoLP" class="chica"></p>
         <label class="campo" for="selMesLP">Mes</label>
         <select id="selMesLP" class="texto"></select>
         <div class="tipo" role="group" aria-label="Tipo de movimiento" style="margin-top:16px">
@@ -266,6 +286,32 @@
     <div id="avisoLargo" class="aviso" role="status"></div>
   </section>
 
+  <!-- Pantalla 5: config -->
+  <section id="pantallaAjustes" class="oculto">
+    <header class="barra">
+      <div class="ciclo"><b>Config</b></div>
+    </header>
+    <div class="tarjeta">
+      <h2 class="sub">Tu ciclo</h2>
+      <p id="ajCiclo">—</p>
+      <p class="chica">Pon la fecha en que cobras (inicio del ciclo) y la fecha del siguiente cobro. El ciclo termina el día antes del siguiente cobro. Cada movimiento queda en el ciclo de su fecha y no cambia si después modificas estas fechas.</p>
+
+      <label class="campo" for="inInicio">Inicio del ciclo (día de cobro)</label>
+      <input id="inInicio" class="fecha" type="date">
+      <label class="campo" for="inSiguiente">Siguiente cobro</label>
+      <input id="inSiguiente" class="fecha" type="date">
+      <p id="ajFin" class="chica" style="margin-top:10px">Fin del ciclo: —</p>
+
+      <label class="campo" for="inUmbral">Liquidez mínima</label>
+      <input id="inUmbral" class="texto" type="text" inputmode="decimal" autocomplete="off">
+      <label class="campo" for="inTC">Tipo de cambio (Bs por USD)</label>
+      <input id="inTC" class="texto" type="text" inputmode="decimal" autocomplete="off">
+
+      <button id="btnGuardarAjustes" class="guardar menor">Guardar config</button>
+      <div id="avisoAjustes" class="aviso" role="status"></div>
+    </div>
+  </section>
+
 </main>
 
 <nav id="nav" class="nav oculto" aria-label="Secciones">
@@ -273,6 +319,7 @@
     <button id="navRegistro" aria-current="page">Registrar</button>
     <button id="navResumen" aria-current="false">Resumen</button>
     <button id="navLargo" aria-current="false">Largo plazo</button>
+    <button id="navAjustes" aria-current="false">Config</button>
   </div>
 </nav>
 
@@ -314,10 +361,12 @@
     $('pantallaRegistro').classList.toggle('oculto', cual !== 'registro');
     $('pantallaResumen').classList.toggle('oculto', cual !== 'resumen');
     $('pantallaLargo').classList.toggle('oculto', cual !== 'largo');
+    $('pantallaAjustes').classList.toggle('oculto', cual !== 'ajustes');
     $('nav').classList.toggle('oculto', cual === 'conexion');
     $('navRegistro').setAttribute('aria-current', cual === 'registro' ? 'page' : 'false');
     $('navResumen').setAttribute('aria-current', cual === 'resumen' ? 'page' : 'false');
     $('navLargo').setAttribute('aria-current', cual === 'largo' ? 'page' : 'false');
+    $('navAjustes').setAttribute('aria-current', cual === 'ajustes' ? 'page' : 'false');
   }
   function aviso(id, texto, clase) {
     const el = $(id);
@@ -388,12 +437,7 @@
   }
 
   function cicloActual(config) {
-    const dia = Number((config.params || {})['Día de cobro']) || 28;
-    const meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-    const hoy = new Date();
-    const ini = hoy.getDate() >= dia ? new Date(hoy.getFullYear(), hoy.getMonth(), dia) : new Date(hoy.getFullYear(), hoy.getMonth() - 1, dia);
-    const fin = new Date(ini.getFullYear(), ini.getMonth() + 1, dia - 1);
-    return ini.getDate() + '-' + meses[ini.getMonth()] + ' a ' + fin.getDate() + '-' + meses[fin.getMonth()];
+    return (config && config.ciclo && config.ciclo.etiqueta) || '—';
   }
 
   function refrescarConceptos() {
@@ -416,6 +460,7 @@
     dibujarChips('chipsCat', cats, estado.cat, elegirCat);
     dibujarChips('chipsCat2', cats2, estado.cat2, elegirCat2);
     $('txtCiclo').textContent = cicloActual(config);
+    if (!config.ciclo) aviso('avisoRegistro', config.cicloError || 'Configura tu ciclo en la pestaña Config.', 'mal');
     $('txtMoneda').textContent = (config.params || {})['Moneda'] || 'Bs';
     $('inFecha').value = fechaHoy();
     ponerTipo('debito');
@@ -464,7 +509,7 @@
       $('inConcepto').value = '';
       $('inFecha').value = fechaHoy();
       const moneda = (estado.config.params || {})['Moneda'] || 'Bs';
-      aviso('avisoRegistro', 'Guardado. Saldo: ' + moneda + ' ' + r.saldo.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (r.lp ? '. ' + r.lp : ''), 'ok');
+      aviso('avisoRegistro', 'Guardado. Saldo: ' + moneda + ' ' + r.saldo.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (r.lp ? '. ' + r.lp : ''), 'ok');
       $('inMonto').focus();
     } catch (e) {
       aviso('avisoRegistro', 'No se guardó: ' + e.message + '. Inténtalo otra vez.', 'mal');
@@ -476,7 +521,7 @@
 
   // ---------- Resumen del ciclo ----------
   function fmt(n) {
-    return Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   function monedaActual() {
     return ((estado.config || {}).params || {})['Moneda'] || 'Bs';
@@ -496,6 +541,24 @@
     const nota = $('resTotNota');
     nota.textContent = dif >= 0 ? 'Te quedan ' + m + ' ' + fmt(dif) + ' del presupuesto.' : 'Te pasaste ' + m + ' ' + fmt(-dif) + ' del presupuesto.';
     nota.className = 'nota' + (dif < 0 ? ' sobre' : '');
+
+    const alerta = $('resAlerta');
+    alerta.classList.toggle('oculto', !r.cicloTerminado);
+    alerta.textContent = r.cicloTerminado ? 'Este ciclo ya terminó. Cuando cobres, actualiza las fechas en la pestaña Config.' : '';
+
+    const rg = r.ritmo || { gastado: 0, presupuesto: 0, diasTranscurridos: 0, diasCiclo: 0 };
+    const pg = rg.presupuesto > 0 ? (rg.gastado / rg.presupuesto) * 100 : 0;
+    const pd = rg.diasCiclo > 0 ? (rg.diasTranscurridos / rg.diasCiclo) * 100 : 0;
+    $('ritGasto').textContent = pg.toFixed(1) + '%';
+    $('ritGastoBar').style.width = Math.min(pg, 100) + '%';
+    $('ritGastoBar').className = pg > 100 ? 'sobre' : '';
+    $('ritGastoNota').textContent = m + ' ' + fmt(rg.gastado) + ' de ' + fmt(rg.presupuesto);
+    $('ritDias').textContent = pd.toFixed(1) + '%';
+    $('ritDiasBar').style.width = Math.min(pd, 100) + '%';
+    $('ritDiasNota').textContent = 'Día ' + rg.diasTranscurridos + ' de ' + rg.diasCiclo;
+    const dp = pg - pd;
+    $('ritDif').textContent = Math.abs(dp) < 0.5 ? 'Vas al mismo ritmo que el ciclo.'
+      : 'Vas ' + Math.abs(dp).toFixed(1) + ' puntos ' + (dp > 0 ? 'por encima' : 'por debajo') + ' del avance de los días.';
 
     const lista = $('resLista');
     lista.innerHTML = '';
@@ -553,7 +616,7 @@
   let lpTodos = false;
 
   function fmt0(n) {
-    return Number(n).toLocaleString('es-BO', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    return Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
   }
   function fila(clase) {
     const d = document.createElement('div');
@@ -664,12 +727,27 @@
 
   // ---------- Registrar en largo plazo ----------
   let tipoLP = 'ingreso';
+  let modoLP = 'real';   // 'real' = entra o sale de tus ahorros; 'proy' = solo cambia la proyección
+  function textoBotonLP() {
+    if (modoLP === 'real') return tipoLP === 'ingreso' ? 'Guardar ingreso en mis ahorros' : 'Guardar gasto de mis ahorros';
+    return tipoLP === 'ingreso' ? 'Agregar ingreso proyectado' : 'Agregar gasto proyectado';
+  }
   function ponerTipoLP(t) {
     tipoLP = t;
     $('tipoLPIng').setAttribute('aria-pressed', t === 'ingreso');
     $('tipoLPDeb').setAttribute('aria-pressed', t === 'debito');
     $('cajaMontoLP').className = 'monto chico ' + (t === 'ingreso' ? 'es-ingreso' : 'es-debito');
-    $('btnGuardarLP').textContent = t === 'ingreso' ? 'Guardar ingreso' : 'Guardar gasto';
+    $('btnGuardarLP').textContent = textoBotonLP();
+  }
+  function ponerModoLP(m) {
+    modoLP = m;
+    $('modoReal').setAttribute('aria-pressed', m === 'real');
+    $('modoProy').setAttribute('aria-pressed', m === 'proy');
+    $('notaModoLP').textContent = m === 'real'
+      ? 'Entra o sale directo de tus ahorros (ej. aguinaldo, un gasto de ahorros). No toca el saldo de tu ciclo. Si el concepto coincide con uno proyectado de ese mes, lo descuenta de la proyección.'
+      : 'Solo cambia lo proyectado de ese mes. Tus ahorros de hoy no se mueven.';
+    $('inConceptoLP').placeholder = m === 'real' ? 'Ej: Aguinaldo' : 'Ej: Bono extra';
+    $('btnGuardarLP').textContent = textoBotonLP();
   }
   function llenarMesesLP() {
     const sel = $('selMesLP');
@@ -681,7 +759,16 @@
       o.value = x.clave; o.textContent = x.mes;
       sel.appendChild(o);
     });
-    if (previo) sel.value = previo;
+    if (previo) {
+      sel.value = previo;
+    } else {
+      // Por defecto, el mes en que termina tu ciclo actual
+      const c = (estado.config || {}).ciclo;
+      if (c && c.fin) {
+        const p = c.fin.split('-');
+        sel.value = p[0] + '-' + Number(p[1]);
+      }
+    }
     $('txtMonedaLP').textContent = monedaActual();
   }
   async function guardarLP() {
@@ -693,7 +780,7 @@
     $('btnGuardarLP').disabled = true;
     aviso('avisoLP', 'Guardando…');
     try {
-      const r = await api('addLP', { mes: $('selMesLP').value, tipo: tipoLP, monto: monto, concepto: concepto });
+      const r = await api(modoLP === 'real' ? 'addAhorro' : 'addLP', { mes: $('selMesLP').value, tipo: tipoLP, monto: monto, concepto: concepto });
       if (!r.ok) {
         if (r.error === 'Clave incorrecta') { desconectar(); return aviso('avisoConexion', 'La clave ya no es válida. Vuelve a conectar.', 'mal'); }
         throw new Error(r.error || 'Error desconocido');
@@ -781,15 +868,102 @@
     }
   }
 
+  // ---------- Config ----------
+  const MESES_C = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  function fechaCorta(iso) {
+    const p = String(iso).split('-').map(Number);
+    return p[2] + ' ' + MESES_C[p[1] - 1] + ' ' + p[0];
+  }
+  function sumarDiasISO(iso, n) {
+    const p = String(iso).split('-').map(Number);
+    const d = new Date(p[0], p[1] - 1, p[2] + n);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  let ajTocado = false;
+
+  function pintarFinCiclo() {
+    const ini = $('inInicio').value, sig = $('inSiguiente').value;
+    const el = $('ajFin');
+    if (!ini || !sig) { el.textContent = 'Fin del ciclo: —'; return; }
+    if (sig <= ini) { el.textContent = 'El siguiente cobro debe ser posterior al inicio.'; return; }
+    const dias = Math.round((new Date(sig) - new Date(ini)) / 86400000);
+    el.textContent = 'Fin del ciclo: ' + fechaCorta(sumarDiasISO(sig, -1)) + ' (' + dias + ' días).';
+  }
+
+  function pintarAjustes() {
+    const cfg = estado.config || {};
+    const p = cfg.params || {};
+    $('inInicio').value = p['Cobro actual'] || '';
+    $('inSiguiente').value = p['Cobro siguiente'] || '';
+    $('inUmbral').value = p['Umbral de liquidez'] != null ? p['Umbral de liquidez'] : '';
+    $('inTC').value = p['Tipo de cambio'] != null ? p['Tipo de cambio'] : '';
+    $('ajCiclo').textContent = cfg.ciclo
+      ? 'Ciclo actual: del ' + fechaCorta(cfg.ciclo.inicio) + ' al ' + fechaCorta(cfg.ciclo.fin) + '.'
+      : (cfg.cicloError || 'Falta configurar tu ciclo.');
+    pintarFinCiclo();
+  }
+
+  function irAAjustes() {
+    mostrar('ajustes');
+    aviso('avisoAjustes', '');
+    ajTocado = false;
+    pintarAjustes();
+    // Trae lo último de la hoja (por si lo cambiaste en otro dispositivo)
+    api('getConfig').then(r => {
+      if (r && r.ok) {
+        guardar(K.config, r.config);
+        estado.config = r.config;
+        if (!ajTocado) pintarAjustes();
+      }
+    }).catch(() => {});
+  }
+
+  async function guardarAjustes() {
+    const inicio = $('inInicio').value;
+    const siguiente = $('inSiguiente').value;
+    const umbral = parseFloat(String($('inUmbral').value).replace(',', '.'));
+    const tc = parseFloat(String($('inTC').value).replace(',', '.'));
+    if (!inicio) return aviso('avisoAjustes', 'Falta la fecha de inicio del ciclo.', 'mal');
+    if (!siguiente) return aviso('avisoAjustes', 'Falta la fecha del siguiente cobro.', 'mal');
+    if (siguiente <= inicio) return aviso('avisoAjustes', 'El siguiente cobro debe ser posterior al inicio.', 'mal');
+    if (!(umbral >= 0)) return aviso('avisoAjustes', 'La liquidez mínima debe ser 0 o más.', 'mal');
+    if (!(tc > 0)) return aviso('avisoAjustes', 'El tipo de cambio debe ser mayor a 0.', 'mal');
+    $('btnGuardarAjustes').disabled = true;
+    aviso('avisoAjustes', 'Guardando…');
+    try {
+      const r = await api('setConfig', { inicio: inicio, siguiente: siguiente, tipoCambio: tc, umbral: umbral });
+      if (!r.ok) {
+        if (r.error === 'Clave incorrecta') { desconectar(); return aviso('avisoConexion', 'La clave ya no es válida. Vuelve a conectar.', 'mal'); }
+        throw new Error(r.error || 'Error desconocido');
+      }
+      guardar(K.config, r.config);
+      estado.config = r.config;
+      $('txtCiclo').textContent = cicloActual(r.config);
+      ajTocado = false;
+      pintarAjustes();
+      aviso('avisoAjustes', 'Config guardada.', 'ok');
+    } catch (e) {
+      aviso('avisoAjustes', 'No se guardó: ' + e.message, 'mal');
+    } finally {
+      $('btnGuardarAjustes').disabled = false;
+    }
+  }
+
   // ---------- Eventos ----------
   $('btnConectar').addEventListener('click', conectar);
   $('navRegistro').addEventListener('click', irARegistro);
   $('navResumen').addEventListener('click', irAResumen);
   $('navLargo').addEventListener('click', irALargo);
+  $('navAjustes').addEventListener('click', irAAjustes);
+  $('btnGuardarAjustes').addEventListener('click', guardarAjustes);
+  ['inInicio', 'inSiguiente', 'inUmbral', 'inTC'].forEach(id => $(id).addEventListener('input', () => { ajTocado = true; pintarFinCiclo(); }));
   $('btnActualizarLP').addEventListener('click', cargarLargoPlazo);
   $('tipoLPIng').addEventListener('click', () => ponerTipoLP('ingreso'));
   $('tipoLPDeb').addEventListener('click', () => ponerTipoLP('debito'));
   $('btnGuardarLP').addEventListener('click', guardarLP);
+  $('modoReal').addEventListener('click', () => ponerModoLP('real'));
+  $('modoProy').addEventListener('click', () => ponerModoLP('proy'));
+  ponerModoLP('real');
   $('selMeta').addEventListener('change', dibujarMeta);
   $('btnMasMeses').addEventListener('click', () => { lpTodos = !lpTodos; dibujarMeses(); });
   $('btnActualizar').addEventListener('click', cargarResumen);
@@ -805,7 +979,7 @@
   if (leer(K.url, '') && leer(K.clave, '') && cfg) {
     iniciarRegistro(cfg);
     // Refresca la configuración en segundo plano
-    api('getConfig').then(r => { if (r && r.ok) { guardar(K.config, r.config); estado.config = r.config; } }).catch(() => {});
+    api('getConfig').then(r => { if (r && r.ok) { guardar(K.config, r.config); estado.config = r.config; $('txtCiclo').textContent = cicloActual(r.config); } }).catch(() => {});
   } else {
     mostrar('conexion');
   }
