@@ -133,6 +133,16 @@
   .fila-mes .saldo-mes { font-weight: 700; font-size: 16px; }
   .fila-mes .mov { font-size: 13px; color: var(--tinta-suave); }
   .etiqueta-baja { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--debito); border: 1px solid var(--debito); border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+
+  select.texto { width: 100%; font: inherit; font-size: 17px; color: var(--tinta); background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio); padding: 13px 14px; outline: none; }
+  select.texto:focus { border-color: var(--accion); }
+  details.tarjeta { padding: 0; }
+  details.tarjeta > summary { cursor: pointer; font-weight: 600; padding: 16px; list-style-position: inside; }
+  details.tarjeta > .cuerpo { padding: 0 16px 18px; }
+  .monto.chico { margin-top: 16px; }
+  .monto.chico input { font-size: 34px; }
+  .monto.chico .moneda { font-size: 18px; }
+  button.guardar.menor { margin-top: 18px; font-size: 16px; padding: 14px; }
   @media (prefers-reduced-motion: no-preference) {
     .aviso { transition: color .15s; }
   }
@@ -220,6 +230,25 @@
     </div>
     <div id="lpAlerta" class="alerta oculto" role="alert"></div>
     <div class="tarjeta" id="lpComp"></div>
+    <details class="tarjeta" id="lpForm">
+      <summary>Agregar ingreso o gasto a un mes</summary>
+      <div class="cuerpo">
+        <label class="campo" for="selMesLP">Mes</label>
+        <select id="selMesLP" class="texto"></select>
+        <div class="tipo" role="group" aria-label="Tipo de movimiento" style="margin-top:16px">
+          <button id="tipoLPIng" aria-pressed="true">Ingreso</button>
+          <button id="tipoLPDeb" aria-pressed="false">Gasto</button>
+        </div>
+        <div class="monto chico es-ingreso" id="cajaMontoLP">
+          <span class="moneda" id="txtMonedaLP">Bs</span>
+          <input id="inMontoLP" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Monto">
+        </div>
+        <label class="campo" for="inConceptoLP">Concepto</label>
+        <input id="inConceptoLP" class="texto" type="text" autocomplete="off" placeholder="Ej: Bono extra">
+        <button id="btnGuardarLP" class="guardar menor">Guardar ingreso</button>
+        <div id="avisoLP" class="aviso" role="status"></div>
+      </div>
+    </details>
     <h2 class="sub">Proyección mensual</h2>
     <div id="lpMeses"></div>
     <button id="btnMasMeses" class="link">Ver todos los meses</button>
@@ -567,6 +596,7 @@
     fl.appendChild(nl); fl.appendChild(dl);
     comp.appendChild(fl);
 
+    llenarMesesLP();
     dibujarMeses();
   }
 
@@ -620,12 +650,62 @@
 
   function irALargo() { mostrar('largo'); cargarLargoPlazo(); }
 
+  // ---------- Registrar en largo plazo ----------
+  let tipoLP = 'ingreso';
+  function ponerTipoLP(t) {
+    tipoLP = t;
+    $('tipoLPIng').setAttribute('aria-pressed', t === 'ingreso');
+    $('tipoLPDeb').setAttribute('aria-pressed', t === 'debito');
+    $('cajaMontoLP').className = 'monto chico ' + (t === 'ingreso' ? 'es-ingreso' : 'es-debito');
+    $('btnGuardarLP').textContent = t === 'ingreso' ? 'Guardar ingreso' : 'Guardar gasto';
+  }
+  function llenarMesesLP() {
+    const sel = $('selMesLP');
+    const previo = sel.value;
+    sel.innerHTML = '';
+    lpDatos.meses.forEach(x => {
+      if (!x.clave) return;
+      const o = document.createElement('option');
+      o.value = x.clave; o.textContent = x.mes;
+      sel.appendChild(o);
+    });
+    if (previo) sel.value = previo;
+    $('txtMonedaLP').textContent = monedaActual();
+  }
+  async function guardarLP() {
+    const monto = parseFloat($('inMontoLP').value.replace(',', '.'));
+    const concepto = $('inConceptoLP').value.trim();
+    if (!$('selMesLP').value) return aviso('avisoLP', 'No hay meses para elegir.', 'mal');
+    if (!(monto > 0)) return aviso('avisoLP', 'Escribe un monto mayor a 0.', 'mal');
+    if (!concepto) return aviso('avisoLP', 'Escribe un concepto.', 'mal');
+    $('btnGuardarLP').disabled = true;
+    aviso('avisoLP', 'Guardando…');
+    try {
+      const r = await api('addLP', { mes: $('selMesLP').value, tipo: tipoLP, monto: monto, concepto: concepto });
+      if (!r.ok) {
+        if (r.error === 'Clave incorrecta') { desconectar(); return aviso('avisoConexion', 'La clave ya no es válida. Vuelve a conectar.', 'mal'); }
+        throw new Error(r.error || 'Error desconocido');
+      }
+      $('inMontoLP').value = '';
+      $('inConceptoLP').value = '';
+      await cargarLargoPlazo();
+      aviso('avisoLP', r.mensaje || 'Guardado.', 'ok');
+    } catch (e) {
+      aviso('avisoLP', 'No se guardó: ' + e.message, 'mal');
+    } finally {
+      $('btnGuardarLP').disabled = false;
+    }
+  }
+
   // ---------- Eventos ----------
   $('btnConectar').addEventListener('click', conectar);
   $('navRegistro').addEventListener('click', irARegistro);
   $('navResumen').addEventListener('click', irAResumen);
   $('navLargo').addEventListener('click', irALargo);
   $('btnActualizarLP').addEventListener('click', cargarLargoPlazo);
+  $('tipoLPIng').addEventListener('click', () => ponerTipoLP('ingreso'));
+  $('tipoLPDeb').addEventListener('click', () => ponerTipoLP('debito'));
+  $('btnGuardarLP').addEventListener('click', guardarLP);
   $('btnMasMeses').addEventListener('click', () => { lpTodos = !lpTodos; dibujarMeses(); });
   $('btnActualizar').addEventListener('click', cargarResumen);
   $('btnSalir').addEventListener('click', desconectar);
