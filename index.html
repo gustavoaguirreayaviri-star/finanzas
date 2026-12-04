@@ -52,7 +52,7 @@
     padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
     min-height: 100vh;
   }
-  main { max-width: 480px; margin: 0 auto; padding: 20px 18px 40px; }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 18px 110px; }
   .oculto { display: none !important; }
 
   header.barra { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
@@ -92,6 +92,30 @@
   /* Conexión inicial */
   h1 { font-size: 26px; margin: 8px 0 6px; letter-spacing: -0.01em; }
   p.ayuda { color: var(--tinta-suave); margin: 0 0 8px; }
+
+  /* Barra inferior */
+  nav.nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--superficie); border-top: 1px solid var(--linea); padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 5; }
+  nav.nav .interior { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; }
+  nav.nav button { border: 0; background: transparent; color: var(--tinta-suave); font: inherit; font-weight: 600; padding: 16px 8px; cursor: pointer; border-top: 3px solid transparent; }
+  nav.nav button[aria-current="page"] { color: var(--tinta); border-top-color: var(--accion); }
+
+  /* Resumen */
+  .saldo-bloque { margin: 6px 0 20px; }
+  .saldo-bloque .etq { font-size: 14px; color: var(--tinta-suave); }
+  .saldo-bloque .saldo { font-size: 48px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .tarjeta { background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio); padding: 16px; margin-bottom: 22px; }
+  .fila-tot { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; margin-bottom: 10px; }
+  .fila-tot b { font-variant-numeric: tabular-nums; }
+  .pista { height: 10px; background: var(--chip-fondo); border-radius: 999px; overflow: hidden; }
+  .pista > div { height: 100%; background: var(--accion); border-radius: 999px; }
+  .pista > div.sobre { background: var(--debito); }
+  .nota { font-size: 14px; color: var(--tinta-suave); margin-top: 8px; }
+  .nota.sobre { color: var(--debito); font-weight: 600; }
+  .linea-cat { padding: 12px 0; border-top: 1px solid var(--linea); }
+  .linea-cat:first-child { border-top: 0; }
+  .linea-cat .cab { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 600; }
+  .linea-cat .cab span:last-child { font-weight: 500; color: var(--tinta-suave); font-variant-numeric: tabular-nums; }
+  h2.sub { font-size: 16px; margin: 0 0 4px; font-weight: 600; }
   @media (prefers-reduced-motion: no-preference) {
     .aviso { transition: color .15s; }
   }
@@ -146,7 +170,34 @@
     <div id="avisoRegistro" class="aviso" role="status"></div>
   </section>
 
+  <!-- Pantalla 3: resumen del ciclo -->
+  <section id="pantallaResumen" class="oculto">
+    <header class="barra">
+      <div class="ciclo">Ciclo <b id="resCiclo">—</b></div>
+      <button id="btnActualizar" class="link">Actualizar</button>
+    </header>
+    <div class="saldo-bloque">
+      <div class="etq">Saldo actual</div>
+      <div class="saldo" id="resSaldo">—</div>
+    </div>
+    <div class="tarjeta">
+      <div class="fila-tot"><span>Gastado en el ciclo</span><b id="resTotTxt">—</b></div>
+      <div class="pista"><div id="resTotBar" style="width:0%"></div></div>
+      <div id="resTotNota" class="nota"></div>
+    </div>
+    <h2 class="sub">Por categoría</h2>
+    <div id="resLista"></div>
+    <div id="avisoResumen" class="aviso" role="status"></div>
+  </section>
+
 </main>
+
+<nav id="nav" class="nav oculto" aria-label="Secciones">
+  <div class="interior">
+    <button id="navRegistro" aria-current="page">Registrar</button>
+    <button id="navResumen" aria-current="false">Resumen</button>
+  </div>
+</nav>
 
 <script>
 (function () {
@@ -184,6 +235,10 @@
   function mostrar(cual) {
     $('pantallaConexion').classList.toggle('oculto', cual !== 'conexion');
     $('pantallaRegistro').classList.toggle('oculto', cual !== 'registro');
+    $('pantallaResumen').classList.toggle('oculto', cual !== 'resumen');
+    $('nav').classList.toggle('oculto', cual === 'conexion');
+    $('navRegistro').setAttribute('aria-current', cual === 'registro' ? 'page' : 'false');
+    $('navResumen').setAttribute('aria-current', cual === 'resumen' ? 'page' : 'false');
   }
   function aviso(id, texto, clase) {
     const el = $(id);
@@ -340,8 +395,85 @@
     }
   }
 
+  // ---------- Resumen del ciclo ----------
+  function fmt(n) {
+    return Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function monedaActual() {
+    return ((estado.config || {}).params || {})['Moneda'] || 'Bs';
+  }
+
+  function dibujarResumen(r) {
+    const m = monedaActual();
+    $('resCiclo').textContent = r.ciclo;
+    $('resSaldo').textContent = m + ' ' + fmt(r.saldo);
+
+    const pct = r.totalPresupuesto > 0 ? (r.debitos / r.totalPresupuesto) * 100 : 0;
+    $('resTotTxt').textContent = m + ' ' + fmt(r.debitos) + ' de ' + fmt(r.totalPresupuesto);
+    const barra = $('resTotBar');
+    barra.style.width = Math.min(pct, 100) + '%';
+    barra.className = pct > 100 ? 'sobre' : '';
+    const dif = r.totalPresupuesto - r.debitos;
+    const nota = $('resTotNota');
+    nota.textContent = dif >= 0 ? 'Te quedan ' + m + ' ' + fmt(dif) + ' del presupuesto.' : 'Te pasaste ' + m + ' ' + fmt(-dif) + ' del presupuesto.';
+    nota.className = 'nota' + (dif < 0 ? ' sobre' : '');
+
+    const lista = $('resLista');
+    lista.innerHTML = '';
+    const filas = r.filas.slice().sort((a, b) => (b.real - a.real) || (b.presupuesto - a.presupuesto));
+    filas.forEach(f => {
+      const cont = document.createElement('div');
+      cont.className = 'linea-cat';
+      const cab = document.createElement('div');
+      cab.className = 'cab';
+      const nombre = document.createElement('span');
+      nombre.textContent = f.categoria;
+      const cifras = document.createElement('span');
+      cifras.textContent = fmt(f.real) + ' / ' + fmt(f.presupuesto);
+      cab.appendChild(nombre); cab.appendChild(cifras);
+
+      const pista = document.createElement('div');
+      pista.className = 'pista';
+      const relleno = document.createElement('div');
+      const p = f.presupuesto > 0 ? (f.real / f.presupuesto) * 100 : (f.real > 0 ? 100 : 0);
+      relleno.style.width = Math.min(p, 100) + '%';
+      if (f.real > f.presupuesto) relleno.className = 'sobre';
+      pista.appendChild(relleno);
+
+      const n = document.createElement('div');
+      const d = f.presupuesto - f.real;
+      if (f.presupuesto === 0 && f.real > 0) { n.textContent = 'Sin presupuesto'; n.className = 'nota sobre'; }
+      else if (d >= 0) { n.textContent = 'Quedan ' + m + ' ' + fmt(d); n.className = 'nota'; }
+      else { n.textContent = 'Te pasaste ' + m + ' ' + fmt(-d); n.className = 'nota sobre'; }
+
+      cont.appendChild(cab); cont.appendChild(pista); cont.appendChild(n);
+      lista.appendChild(cont);
+    });
+  }
+
+  async function cargarResumen() {
+    aviso('avisoResumen', 'Cargando…');
+    try {
+      const r = await api('getResumen');
+      if (!r.ok) {
+        if (r.error === 'Clave incorrecta') { desconectar(); return aviso('avisoConexion', 'La clave ya no es válida. Vuelve a conectar.', 'mal'); }
+        throw new Error(r.error || 'Error desconocido');
+      }
+      dibujarResumen(r);
+      aviso('avisoResumen', '');
+    } catch (e) {
+      aviso('avisoResumen', 'No se pudo cargar el resumen: ' + e.message, 'mal');
+    }
+  }
+
+  function irARegistro() { mostrar('registro'); }
+  function irAResumen() { mostrar('resumen'); cargarResumen(); }
+
   // ---------- Eventos ----------
   $('btnConectar').addEventListener('click', conectar);
+  $('navRegistro').addEventListener('click', irARegistro);
+  $('navResumen').addEventListener('click', irAResumen);
+  $('btnActualizar').addEventListener('click', cargarResumen);
   $('btnSalir').addEventListener('click', desconectar);
   $('btnGuardar').addEventListener('click', guardarMovimiento);
   $('tipoDebito').addEventListener('click', () => ponerTipo('debito'));
