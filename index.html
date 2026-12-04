@@ -143,6 +143,11 @@
   .monto.chico input { font-size: 34px; }
   .monto.chico .moneda { font-size: 18px; }
   button.guardar.menor { margin-top: 18px; font-size: 16px; padding: 14px; }
+
+  #lpMetas .sub { margin-bottom: 10px; }
+  #metaDetalle { margin-top: 14px; }
+  #metaDetalle p { margin: 12px 0 0; font-size: 15px; }
+  #metaDetalle p.chica { font-size: 13px; color: var(--tinta-suave); }
   @media (prefers-reduced-motion: no-preference) {
     .aviso { transition: color .15s; }
   }
@@ -230,6 +235,12 @@
     </div>
     <div id="lpAlerta" class="alerta oculto" role="alert"></div>
     <div class="tarjeta" id="lpComp"></div>
+    <div class="tarjeta" id="lpMetas">
+      <h2 class="sub">Metas</h2>
+      <select id="selMeta" class="texto" aria-label="Elegir meta"></select>
+      <div id="metaDetalle"></div>
+      <div id="avisoMetas" class="aviso" role="status"></div>
+    </div>
     <details class="tarjeta" id="lpForm">
       <summary>Agregar ingreso o gasto a un mes</summary>
       <div class="cuerpo">
@@ -643,6 +654,7 @@
       }
       dibujarLargoPlazo(r);
       aviso('avisoLargo', '');
+      cargarMetas();
     } catch (e) {
       aviso('avisoLargo', 'No se pudo cargar el largo plazo: ' + e.message, 'mal');
     }
@@ -697,6 +709,78 @@
     }
   }
 
+  // ---------- Metas ----------
+  let metasDatos = null;
+
+  function llenarMetas() {
+    const sel = $('selMeta');
+    const previo = sel.value;
+    sel.innerHTML = '';
+    const o0 = document.createElement('option');
+    o0.value = ''; o0.textContent = 'Elige una meta';
+    sel.appendChild(o0);
+    metasDatos.metas.forEach((m, i) => {
+      const o = document.createElement('option');
+      o.value = String(i); o.textContent = m.nombre;
+      sel.appendChild(o);
+    });
+    if (previo) sel.value = previo;
+    dibujarMeta();
+  }
+
+  function parrafo(texto, clase) {
+    const p = document.createElement('p');
+    if (clase) p.className = clase;
+    p.textContent = texto;
+    return p;
+  }
+
+  function dibujarMeta() {
+    const cont = $('metaDetalle');
+    cont.innerHTML = '';
+    const v = $('selMeta').value;
+    if (v === '' || !metasDatos) return;
+    const m = metasDatos.metas[Number(v)];
+    const mon = monedaActual();
+
+    const tot = fila('fila-tot');
+    const t1 = document.createElement('span'); t1.textContent = 'Disponible hoy';
+    const t2 = document.createElement('b'); t2.textContent = mon + ' ' + fmt(m.disponible) + ' de ' + fmt(m.monto);
+    tot.appendChild(t1); tot.appendChild(t2);
+    cont.appendChild(tot);
+
+    const pista = fila('pista');
+    const relleno = document.createElement('div');
+    relleno.style.width = m.progreso + '%';
+    pista.appendChild(relleno);
+    cont.appendChild(pista);
+
+    const nota = fila('nota');
+    nota.textContent = m.alcanzaHoy ? 'Ya tienes el monto disponible hoy.' : 'Te faltan ' + mon + ' ' + fmt(m.falta) + '.';
+    cont.appendChild(nota);
+
+    if (m.alcanza) {
+      const cuando = m.indice === 0 ? 'en el primer mes de tu flujo' : 'en ' + m.indice + (m.indice === 1 ? ' mes' : ' meses');
+      cont.appendChild(parrafo('Con tu flujo actual llegas en ' + m.mes + ' (' + cuando + ').'));
+    } else {
+      cont.appendChild(parrafo('Con tu flujo actual no llegas antes de ' + metasDatos.ultimoMes + '. Tu máximo sería ' + mon + ' ' + fmt0(m.maximo) + ' en ' + m.mesMaximo + ', y te faltarían ' + mon + ' ' + fmt0(m.faltaAlFinal) + '.'));
+    }
+    cont.appendChild(parrafo('Ahorro mensual promedio ' + (m.alcanza ? 'hasta esa fecha' : 'en todo tu flujo') + ': ' + mon + ' ' + fmt0(m.ahorroMensual) + '.'));
+    cont.appendChild(parrafo('Se calcula con tu liquidez real menos el mínimo de ' + mon + ' ' + fmt0(metasDatos.umbral) + ', como si esta fuera tu única meta.', 'chica'));
+  }
+
+  async function cargarMetas() {
+    try {
+      const r = await api('getMetas');
+      if (!r.ok) throw new Error(r.error || 'Error desconocido');
+      metasDatos = r;
+      llenarMetas();
+      aviso('avisoMetas', '');
+    } catch (e) {
+      aviso('avisoMetas', 'No se pudieron cargar las metas: ' + e.message, 'mal');
+    }
+  }
+
   // ---------- Eventos ----------
   $('btnConectar').addEventListener('click', conectar);
   $('navRegistro').addEventListener('click', irARegistro);
@@ -706,6 +790,7 @@
   $('tipoLPIng').addEventListener('click', () => ponerTipoLP('ingreso'));
   $('tipoLPDeb').addEventListener('click', () => ponerTipoLP('debito'));
   $('btnGuardarLP').addEventListener('click', guardarLP);
+  $('selMeta').addEventListener('change', dibujarMeta);
   $('btnMasMeses').addEventListener('click', () => { lpTodos = !lpTodos; dibujarMeses(); });
   $('btnActualizar').addEventListener('click', cargarResumen);
   $('btnSalir').addEventListener('click', desconectar);
