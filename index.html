@@ -424,7 +424,7 @@
       $('inConcepto').value = '';
       $('inFecha').value = fechaHoy();
       const moneda = (estado.config.params || {})['Moneda'] || 'Bs';
-      aviso('avisoRegistro', 'Guardado. Saldo: ' + moneda + ' ' + r.saldo.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), 'ok');
+      aviso('avisoRegistro', 'Guardado. Saldo: ' + moneda + ' ' + r.saldo.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (r.lp ? '. ' + r.lp : ''), 'ok');
       $('inMonto').focus();
     } catch (e) {
       aviso('avisoRegistro', 'No se guardó: ' + e.message + '. Inténtalo otra vez.', 'mal');
