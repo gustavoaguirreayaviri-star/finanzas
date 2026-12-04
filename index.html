@@ -95,8 +95,8 @@
 
   /* Barra inferior */
   nav.nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--superficie); border-top: 1px solid var(--linea); padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 5; }
-  nav.nav .interior { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; }
-  nav.nav button { border: 0; background: transparent; color: var(--tinta-suave); font: inherit; font-weight: 600; padding: 16px 8px; cursor: pointer; border-top: 3px solid transparent; }
+  nav.nav .interior { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr 1fr; }
+  nav.nav button { border: 0; background: transparent; color: var(--tinta-suave); font: inherit; font-weight: 600; font-size: 15px; padding: 16px 6px; cursor: pointer; border-top: 3px solid transparent; }
   nav.nav button[aria-current="page"] { color: var(--tinta); border-top-color: var(--accion); }
 
   /* Resumen */
@@ -116,6 +116,23 @@
   .linea-cat .cab { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 600; }
   .linea-cat .cab span:last-child { font-weight: 500; color: var(--tinta-suave); font-variant-numeric: tabular-nums; }
   h2.sub { font-size: 16px; margin: 0 0 4px; font-weight: 600; }
+
+  /* Largo plazo */
+  .alerta { border-left: 4px solid var(--debito); background: var(--superficie); border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 15px; }
+  .alerta b { color: var(--debito); }
+  .fila-comp { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--linea); font-variant-numeric: tabular-nums; }
+  .fila-comp:first-child { border-top: 0; padding-top: 0; }
+  .fila-comp .usd { display: block; font-size: 13px; color: var(--tinta-suave); text-align: right; }
+  .fila-comp .der { text-align: right; }
+  .fila-comp.fuerte { font-weight: 700; }
+  .fila-mes { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--linea); }
+  .fila-mes:first-child { border-top: 0; }
+  .fila-mes .mes { font-weight: 700; font-size: 16px; }
+  .fila-mes .conc { font-size: 13px; color: var(--tinta-suave); margin-top: 2px; }
+  .fila-mes .der { text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .fila-mes .saldo-mes { font-weight: 700; font-size: 16px; }
+  .fila-mes .mov { font-size: 13px; color: var(--tinta-suave); }
+  .etiqueta-baja { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--debito); border: 1px solid var(--debito); border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
   @media (prefers-reduced-motion: no-preference) {
     .aviso { transition: color .15s; }
   }
@@ -190,12 +207,32 @@
     <div id="avisoResumen" class="aviso" role="status"></div>
   </section>
 
+  <!-- Pantalla 4: largo plazo -->
+  <section id="pantallaLargo" class="oculto">
+    <header class="barra">
+      <div class="ciclo"><b>Largo plazo</b></div>
+      <button id="btnActualizarLP" class="link">Actualizar</button>
+    </header>
+    <div class="saldo-bloque">
+      <div class="etq">Total de ahorros</div>
+      <div class="saldo" id="lpTotal">—</div>
+      <div class="etq" id="lpTotalUsd"></div>
+    </div>
+    <div id="lpAlerta" class="alerta oculto" role="alert"></div>
+    <div class="tarjeta" id="lpComp"></div>
+    <h2 class="sub">Proyección mensual</h2>
+    <div id="lpMeses"></div>
+    <button id="btnMasMeses" class="link">Ver todos los meses</button>
+    <div id="avisoLargo" class="aviso" role="status"></div>
+  </section>
+
 </main>
 
 <nav id="nav" class="nav oculto" aria-label="Secciones">
   <div class="interior">
     <button id="navRegistro" aria-current="page">Registrar</button>
     <button id="navResumen" aria-current="false">Resumen</button>
+    <button id="navLargo" aria-current="false">Largo plazo</button>
   </div>
 </nav>
 
@@ -236,9 +273,11 @@
     $('pantallaConexion').classList.toggle('oculto', cual !== 'conexion');
     $('pantallaRegistro').classList.toggle('oculto', cual !== 'registro');
     $('pantallaResumen').classList.toggle('oculto', cual !== 'resumen');
+    $('pantallaLargo').classList.toggle('oculto', cual !== 'largo');
     $('nav').classList.toggle('oculto', cual === 'conexion');
     $('navRegistro').setAttribute('aria-current', cual === 'registro' ? 'page' : 'false');
     $('navResumen').setAttribute('aria-current', cual === 'resumen' ? 'page' : 'false');
+    $('navLargo').setAttribute('aria-current', cual === 'largo' ? 'page' : 'false');
   }
   function aviso(id, texto, clase) {
     const el = $(id);
@@ -469,10 +508,125 @@
   function irARegistro() { mostrar('registro'); }
   function irAResumen() { mostrar('resumen'); cargarResumen(); }
 
+  // ---------- Largo plazo ----------
+  let lpDatos = null;
+  let lpTodos = false;
+
+  function fmt0(n) {
+    return Number(n).toLocaleString('es-BO', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  }
+  function fila(clase) {
+    const d = document.createElement('div');
+    d.className = clase;
+    return d;
+  }
+
+  function dibujarLargoPlazo(r) {
+    lpDatos = r;
+    const m = monedaActual();
+    const total = r.composicion[4], liq = r.composicion[5];
+    $('lpTotal').textContent = m + ' ' + fmt(total.bs);
+    $('lpTotalUsd').textContent = 'USD ' + fmt(total.usd) + ' · T/C ' + fmt(r.tipoCambio);
+
+    // Alerta de liquidez
+    const alerta = $('lpAlerta');
+    const avisos = [];
+    if (liq.bs < r.umbral) avisos.push('Hoy tu liquidez real (' + m + ' ' + fmt0(liq.bs) + ') está bajo el mínimo de ' + m + ' ' + fmt0(r.umbral) + '.');
+    if (r.mesesBajoUmbral.length) {
+      const primero = r.meses.filter(x => x.bajoUmbral)[0];
+      avisos.push('En ' + primero.mes + ' tu liquidez baja a ' + m + ' ' + fmt0(primero.liquidez) + (r.mesesBajoUmbral.length > 1 ? ' (y en ' + (r.mesesBajoUmbral.length - 1) + ' mes(es) más).' : '.'));
+    }
+    alerta.classList.toggle('oculto', avisos.length === 0);
+    alerta.innerHTML = '';
+    if (avisos.length) {
+      const t = document.createElement('b');
+      t.textContent = 'Liquidez baja. ';
+      alerta.appendChild(t);
+      alerta.appendChild(document.createTextNode(avisos.join(' ')));
+    }
+
+    // Composición
+    const comp = $('lpComp');
+    comp.innerHTML = '';
+    r.composicion.slice(0, 4).forEach(c => {
+      const f = fila('fila-comp');
+      const n = document.createElement('span'); n.textContent = c.nombre;
+      const der = document.createElement('span'); der.className = 'der';
+      der.textContent = m + ' ' + fmt(c.bs);
+      const u = document.createElement('span'); u.className = 'usd'; u.textContent = 'USD ' + fmt(c.usd);
+      der.appendChild(u);
+      f.appendChild(n); f.appendChild(der);
+      comp.appendChild(f);
+    });
+    const fl = fila('fila-comp fuerte');
+    const nl = document.createElement('span'); nl.textContent = 'Liquidez real';
+    const dl = document.createElement('span'); dl.className = 'der';
+    dl.textContent = m + ' ' + fmt(liq.bs);
+    const ul = document.createElement('span'); ul.className = 'usd'; ul.textContent = 'Mínimo ' + m + ' ' + fmt0(r.umbral);
+    dl.appendChild(ul);
+    fl.appendChild(nl); fl.appendChild(dl);
+    comp.appendChild(fl);
+
+    dibujarMeses();
+  }
+
+  function dibujarMeses() {
+    const r = lpDatos;
+    const m = monedaActual();
+    const cont = $('lpMeses');
+    cont.innerHTML = '';
+    const lista = lpTodos ? r.meses : r.meses.slice(0, 12);
+    lista.forEach(x => {
+      const f = fila('fila-mes');
+      const izq = document.createElement('div');
+      const mes = document.createElement('div'); mes.className = 'mes'; mes.textContent = x.mes;
+      if (x.bajoUmbral) {
+        const tag = document.createElement('span'); tag.className = 'etiqueta-baja'; tag.textContent = 'Liquidez baja';
+        mes.appendChild(tag);
+      }
+      izq.appendChild(mes);
+      const textos = [x.conceptoIngreso, x.conceptoDebito].filter(t => t && String(t).trim());
+      if (textos.length) {
+        const c = document.createElement('div'); c.className = 'conc'; c.textContent = textos.join(' · ');
+        izq.appendChild(c);
+      }
+      const der = document.createElement('div'); der.className = 'der';
+      const sd = document.createElement('div'); sd.className = 'saldo-mes'; sd.textContent = m + ' ' + fmt0(x.saldo);
+      const mv = document.createElement('div'); mv.className = 'mov';
+      mv.textContent = '+' + fmt0(x.ingresos) + (x.debitos > 0 ? '  −' + fmt0(x.debitos) : '');
+      der.appendChild(sd); der.appendChild(mv);
+      f.appendChild(izq); f.appendChild(der);
+      cont.appendChild(f);
+    });
+    const btn = $('btnMasMeses');
+    btn.classList.toggle('oculto', r.meses.length <= 12);
+    btn.textContent = lpTodos ? 'Ver menos' : 'Ver todos los meses (' + r.meses.length + ')';
+  }
+
+  async function cargarLargoPlazo() {
+    aviso('avisoLargo', 'Cargando…');
+    try {
+      const r = await api('getLargoPlazo');
+      if (!r.ok) {
+        if (r.error === 'Clave incorrecta') { desconectar(); return aviso('avisoConexion', 'La clave ya no es válida. Vuelve a conectar.', 'mal'); }
+        throw new Error(r.error || 'Error desconocido');
+      }
+      dibujarLargoPlazo(r);
+      aviso('avisoLargo', '');
+    } catch (e) {
+      aviso('avisoLargo', 'No se pudo cargar el largo plazo: ' + e.message, 'mal');
+    }
+  }
+
+  function irALargo() { mostrar('largo'); cargarLargoPlazo(); }
+
   // ---------- Eventos ----------
   $('btnConectar').addEventListener('click', conectar);
   $('navRegistro').addEventListener('click', irARegistro);
   $('navResumen').addEventListener('click', irAResumen);
+  $('navLargo').addEventListener('click', irALargo);
+  $('btnActualizarLP').addEventListener('click', cargarLargoPlazo);
+  $('btnMasMeses').addEventListener('click', () => { lpTodos = !lpTodos; dibujarMeses(); });
   $('btnActualizar').addEventListener('click', cargarResumen);
   $('btnSalir').addEventListener('click', desconectar);
   $('btnGuardar').addEventListener('click', guardarMovimiento);
