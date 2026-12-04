@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213D">
+<title>Finanzas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --fondo: #EDF0F4;
+    --superficie: #FFFFFF;
+    --tinta: #14213D;
+    --tinta-suave: #5B6577;
+    --linea: #D5DAE3;
+    --accion: #2F5BEA;
+    --accion-texto: #FFFFFF;
+    --ingreso: #0F8B6D;
+    --debito: #B8452B;
+    --chip-fondo: #E3E8F0;
+    --error: #B8452B;
+    --radio: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fondo: #0E1626;
+      --superficie: #17233A;
+      --tinta: #EAEFF8;
+      --tinta-suave: #98A4BB;
+      --linea: #2A3956;
+      --accion: #6C8DFF;
+      --accion-texto: #0E1626;
+      --ingreso: #3CC7A0;
+      --debito: #F08A6C;
+      --chip-fondo: #22314F;
+      --error: #F08A6C;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--fondo); color: var(--tinta); }
+  body {
+    font-family: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 16px; line-height: 1.4;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+    min-height: 100vh;
+  }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 18px 40px; }
+  .oculto { display: none !important; }
+
+  header.barra { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+  .ciclo { font-size: 14px; color: var(--tinta-suave); }
+  .ciclo b { color: var(--tinta); font-weight: 600; }
+  .link { background: none; border: 0; color: var(--tinta-suave); font: inherit; font-size: 14px; padding: 6px 0; text-decoration: underline; cursor: pointer; }
+
+  /* Selector gasto / ingreso */
+  .tipo { display: grid; grid-template-columns: 1fr 1fr; background: var(--chip-fondo); border-radius: var(--radio); padding: 4px; gap: 4px; }
+  .tipo button { border: 0; background: transparent; color: var(--tinta-suave); font: inherit; font-weight: 600; padding: 12px; border-radius: 10px; cursor: pointer; }
+  .tipo button[aria-pressed="true"] { background: var(--superficie); color: var(--tinta); box-shadow: 0 1px 2px rgba(20,33,61,.18); }
+
+  /* El monto es la pieza principal */
+  .monto { margin: 22px 0 6px; display: flex; align-items: baseline; gap: 10px; border-bottom: 2px solid var(--linea); padding-bottom: 8px; }
+  .monto:focus-within { border-bottom-color: var(--accion); }
+  .monto .moneda { font-size: 24px; font-weight: 600; color: var(--tinta-suave); }
+  .monto input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--tinta); font: inherit; font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; outline: none; padding: 0; }
+  .monto.es-ingreso input { color: var(--ingreso); }
+  .monto.es-debito input { color: var(--debito); }
+
+  label.campo { display: block; font-size: 14px; color: var(--tinta-suave); margin: 18px 0 6px; font-weight: 500; }
+  input.texto, input.fecha { width: 100%; font: inherit; font-size: 17px; color: var(--tinta); background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio); padding: 13px 14px; outline: none; }
+  input.texto:focus, input.fecha:focus { border-color: var(--accion); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button { border: 1px solid transparent; background: var(--chip-fondo); color: var(--tinta); font: inherit; font-size: 15px; padding: 9px 14px; border-radius: 999px; cursor: pointer; }
+  .chips button[aria-pressed="true"] { background: var(--tinta); color: var(--fondo); }
+
+  button.guardar { width: 100%; margin-top: 26px; border: 0; background: var(--accion); color: var(--accion-texto); font: inherit; font-size: 18px; font-weight: 700; padding: 17px; border-radius: var(--radio); cursor: pointer; }
+  button.guardar:disabled { opacity: .55; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accion); outline-offset: 2px; }
+
+  .aviso { margin-top: 14px; min-height: 22px; font-size: 15px; }
+  .aviso.ok { color: var(--ingreso); font-weight: 600; }
+  .aviso.mal { color: var(--error); font-weight: 600; }
+
+  /* Conexión inicial */
+  h1 { font-size: 26px; margin: 8px 0 6px; letter-spacing: -0.01em; }
+  p.ayuda { color: var(--tinta-suave); margin: 0 0 8px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .aviso { transition: color .15s; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- Pantalla 1: conectar (se ve solo la primera vez en cada dispositivo) -->
+  <section id="pantallaConexion" class="oculto">
+    <h1>Conecta tu hoja</h1>
+    <p class="ayuda">Esto se hace una sola vez en este dispositivo. Los datos quedan solo en tu celular, no en el código.</p>
+    <label class="campo" for="inUrl">URL de tu aplicación web</label>
+    <input id="inUrl" class="texto" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…">
+    <label class="campo" for="inClave">Tu clave</label>
+    <input id="inClave" class="texto" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button id="btnConectar" class="guardar">Conectar</button>
+    <div id="avisoConexion" class="aviso" role="status"></div>
+  </section>
+
+  <!-- Pantalla 2: registro rápido -->
+  <section id="pantallaRegistro" class="oculto">
+    <header class="barra">
+      <div class="ciclo">Ciclo <b id="txtCiclo">—</b></div>
+      <button id="btnSalir" class="link">Desconectar</button>
+    </header>
+
+    <div class="tipo" role="group" aria-label="Tipo de movimiento">
+      <button id="tipoDebito" aria-pressed="true">Gasto</button>
+      <button id="tipoIngreso" aria-pressed="false">Ingreso</button>
+    </div>
+
+    <div class="monto es-debito" id="cajaMonto">
+      <span class="moneda" id="txtMoneda">Bs</span>
+      <input id="inMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Monto">
+    </div>
+
+    <label class="campo" for="inConcepto">Concepto</label>
+    <input id="inConcepto" class="texto" type="text" list="listaConceptos" autocomplete="off" placeholder="Ej: Mercado">
+    <datalist id="listaConceptos"></datalist>
+
+    <label class="campo">Categoría</label>
+    <div id="chipsCat" class="chips"></div>
+
+    <label class="campo">Categoría 2</label>
+    <div id="chipsCat2" class="chips"></div>
+
+    <label class="campo" for="inFecha">Fecha</label>
+    <input id="inFecha" class="fecha" type="date">
+
+    <button id="btnGuardar" class="guardar">Guardar gasto</button>
+    <div id="avisoRegistro" class="aviso" role="status"></div>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Almacenamiento local (por dispositivo) ----------
+  const K = { url: 'fin_url', clave: 'fin_clave', config: 'fin_config', memoria: 'fin_memoria', ultimo: 'fin_ultimo' };
+  function leer(k, def) {
+    try { const v = localStorage.getItem(k); return v === null ? def : JSON.parse(v); } catch (e) { return def; }
+  }
+  function guardar(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ }
+  }
+  function borrar(k) {
+    try { localStorage.removeItem(k); } catch (e) {}
+  }
+
+  // ---------- Atajos ----------
+  const $ = id => document.getElementById(id);
+  const estado = { tipo: 'debito', cat: null, cat2: null, config: null, enviando: false };
+
+  // ---------- Llamada al Apps Script ----------
+  async function api(action, data) {
+    const url = leer(K.url, '');
+    const clave = leer(K.clave, '');
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ key: clave, action: action, data: data || {} })
+    });
+    return resp.json();
+  }
+
+  // ---------- Pantallas ----------
+  function mostrar(cual) {
+    $('pantallaConexion').classList.toggle('oculto', cual !== 'conexion');
+    $('pantallaRegistro').classList.toggle('oculto', cual !== 'registro');
+  }
+  function aviso(id, texto, clase) {
+    const el = $(id);
+    el.textContent = texto || '';
+    el.className = 'aviso' + (clase ? ' ' + clase : '');
+  }
+
+  // ---------- Conexión ----------
+  async function conectar() {
+    const url = $('inUrl').value.trim();
+    const clave = $('inClave').value;
+    if (!/^https:\/\/script\.google\.com\//.test(url)) {
+      return aviso('avisoConexion', 'La URL debe empezar con https://script.google.com/', 'mal');
+    }
+    if (!clave) return aviso('avisoConexion', 'Falta la clave.', 'mal');
+    guardar(K.url, url); guardar(K.clave, clave);
+    $('btnConectar').disabled = true;
+    aviso('avisoConexion', 'Conectando…');
+    try {
+      const r = await api('getConfig');
+      if (!r.ok) throw new Error(r.error || 'Error desconocido');
+      guardar(K.config, r.config);
+      $('inClave').value = '';
+      iniciarRegistro(r.config);
+    } catch (e) {
+      borrar(K.clave);
+      aviso('avisoConexion', 'No se pudo conectar: ' + e.message + '. Revisa la URL y la clave.', 'mal');
+    } finally {
+      $('btnConectar').disabled = false;
+    }
+  }
+
+  function desconectar() {
+    [K.url, K.clave, K.config].forEach(borrar);
+    estado.config = null;
+    mostrar('conexion');
+  }
+
+  // ---------- Registro ----------
+  function fechaHoy() {
+    const d = new Date();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + mm + '-' + dd;
+  }
+
+  function dibujarChips(contenedor, lista, seleccionado, alElegir) {
+    const cont = $(contenedor);
+    cont.innerHTML = '';
+    lista.forEach(nombre => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = nombre;
+      b.setAttribute('aria-pressed', nombre === seleccionado ? 'true' : 'false');
+      b.addEventListener('click', () => alElegir(nombre));
+      cont.appendChild(b);
+    });
+  }
+  function elegirCat(n) { estado.cat = n; dibujarChips('chipsCat', estado.config.categorias, n, elegirCat); }
+  function elegirCat2(n) { estado.cat2 = n; dibujarChips('chipsCat2', estado.config.categorias2, n, elegirCat2); }
+
+  function ponerTipo(tipo) {
+    estado.tipo = tipo;
+    $('tipoDebito').setAttribute('aria-pressed', tipo === 'debito');
+    $('tipoIngreso').setAttribute('aria-pressed', tipo === 'ingreso');
+    $('cajaMonto').className = 'monto ' + (tipo === 'ingreso' ? 'es-ingreso' : 'es-debito');
+    $('btnGuardar').textContent = tipo === 'ingreso' ? 'Guardar ingreso' : 'Guardar gasto';
+  }
+
+  function cicloActual(config) {
+    const dia = Number((config.params || {})['Día de cobro']) || 28;
+    const meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+    const hoy = new Date();
+    const ini = hoy.getDate() >= dia ? new Date(hoy.getFullYear(), hoy.getMonth(), dia) : new Date(hoy.getFullYear(), hoy.getMonth() - 1, dia);
+    const fin = new Date(ini.getFullYear(), ini.getMonth() + 1, dia - 1);
+    return ini.getDate() + '-' + meses[ini.getMonth()] + ' a ' + fin.getDate() + '-' + meses[fin.getMonth()];
+  }
+
+  function refrescarConceptos() {
+    const memoria = leer(K.memoria, {});
+    const lista = $('listaConceptos');
+    lista.innerHTML = '';
+    Object.keys(memoria).slice(-60).forEach(k => {
+      const o = document.createElement('option');
+      o.value = memoria[k].nombre;
+      lista.appendChild(o);
+    });
+  }
+
+  function iniciarRegistro(config) {
+    estado.config = config;
+    const ultimo = leer(K.ultimo, {});
+    const cats = config.categorias, cats2 = config.categorias2;
+    estado.cat = cats.indexOf(ultimo.cat) >= 0 ? ultimo.cat : cats[0];
+    estado.cat2 = cats2.indexOf(ultimo.cat2) >= 0 ? ultimo.cat2 : cats2[0];
+    dibujarChips('chipsCat', cats, estado.cat, elegirCat);
+    dibujarChips('chipsCat2', cats2, estado.cat2, elegirCat2);
+    $('txtCiclo').textContent = cicloActual(config);
+    $('txtMoneda').textContent = (config.params || {})['Moneda'] || 'Bs';
+    $('inFecha').value = fechaHoy();
+    ponerTipo('debito');
+    refrescarConceptos();
+    mostrar('registro');
+    $('inMonto').focus();
+  }
+
+  // Si el concepto ya se usó antes, repite sus categorías
+  function recordarConcepto() {
+    const memoria = leer(K.memoria, {});
+    const hit = memoria[$('inConcepto').value.trim().toLowerCase()];
+    if (hit && estado.config) {
+      if (estado.config.categorias.indexOf(hit.cat) >= 0) elegirCat(hit.cat);
+      if (estado.config.categorias2.indexOf(hit.cat2) >= 0) elegirCat2(hit.cat2);
+    }
+  }
+
+  async function guardarMovimiento() {
+    if (estado.enviando) return;
+    const monto = parseFloat($('inMonto').value.replace(',', '.'));
+    const concepto = $('inConcepto').value.trim();
+    if (!(monto > 0)) return aviso('avisoRegistro', 'Escribe un monto mayor a 0.', 'mal');
+    if (!concepto) return aviso('avisoRegistro', 'Escribe un concepto.', 'mal');
+
+    estado.enviando = true;
+    $('btnGuardar').disabled = true;
+    aviso('avisoRegistro', 'Guardando…');
+    try {
+      const r = await api('addGasto', {
+        tipo: estado.tipo, monto: monto, concepto: concepto,
+        categoria: estado.cat, categoria2: estado.cat2, fecha: $('inFecha').value
+      });
+      if (!r.ok) {
+        if (r.error === 'Clave incorrecta') { desconectar(); return aviso('avisoConexion', 'La clave ya no es válida. Vuelve a conectar.', 'mal'); }
+        throw new Error(r.error || 'Error desconocido');
+      }
+      const memoria = leer(K.memoria, {});
+      const llave = concepto.toLowerCase();
+      delete memoria[llave];
+      memoria[llave] = { nombre: concepto, cat: estado.cat, cat2: estado.cat2 };
+      guardar(K.memoria, memoria);
+      guardar(K.ultimo, { cat: estado.cat, cat2: estado.cat2 });
+      refrescarConceptos();
+      $('inMonto').value = '';
+      $('inConcepto').value = '';
+      $('inFecha').value = fechaHoy();
+      const moneda = (estado.config.params || {})['Moneda'] || 'Bs';
+      aviso('avisoRegistro', 'Guardado. Saldo: ' + moneda + ' ' + r.saldo.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), 'ok');
+      $('inMonto').focus();
+    } catch (e) {
+      aviso('avisoRegistro', 'No se guardó: ' + e.message + '. Inténtalo otra vez.', 'mal');
+    } finally {
+      estado.enviando = false;
+      $('btnGuardar').disabled = false;
+    }
+  }
+
+  // ---------- Eventos ----------
+  $('btnConectar').addEventListener('click', conectar);
+  $('btnSalir').addEventListener('click', desconectar);
+  $('btnGuardar').addEventListener('click', guardarMovimiento);
+  $('tipoDebito').addEventListener('click', () => ponerTipo('debito'));
+  $('tipoIngreso').addEventListener('click', () => ponerTipo('ingreso'));
+  $('inConcepto').addEventListener('change', recordarConcepto);
+  $('inConcepto').addEventListener('input', recordarConcepto);
+
+  // ---------- Arranque ----------
+  const cfg = leer(K.config, null);
+  if (leer(K.url, '') && leer(K.clave, '') && cfg) {
+    iniciarRegistro(cfg);
+    // Refresca la configuración en segundo plano
+    api('getConfig').then(r => { if (r && r.ok) { guardar(K.config, r.config); estado.config = r.config; } }).catch(() => {});
+  } else {
+    mostrar('conexion');
+  }
+})();
+</script>
+</body>
+</html>
