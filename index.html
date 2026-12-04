@@ -95,9 +95,10 @@
 
   /* Barra inferior */
   nav.nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--superficie); border-top: 1px solid var(--linea); padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 5; }
-  nav.nav .interior { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
-  nav.nav button { border: 0; background: transparent; color: var(--tinta-suave); font: inherit; font-weight: 600; font-size: 14px; padding: 16px 2px; cursor: pointer; border-top: 3px solid transparent; }
+  nav.nav .interior { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); }
+  nav.nav button { border: 0; background: transparent; color: var(--tinta-suave); font: inherit; font-weight: 600; font-size: 12.5px; padding: 16px 0; cursor: pointer; border-top: 3px solid transparent; white-space: nowrap; }
   nav.nav button[aria-current="page"] { color: var(--tinta); border-top-color: var(--accion); }
+  @media (max-width: 400px) { nav.nav button { font-size: 11.5px; letter-spacing: -0.01em; } }
 
   /* Resumen */
   .saldo-bloque { margin: 6px 0 20px; }
@@ -153,6 +154,18 @@
   #pantallaAjustes p { margin: 0 0 6px; font-size: 15px; }
   #pantallaAjustes p.chica { font-size: 13px; color: var(--tinta-suave); }
   #pantallaAjustes label.campo:first-of-type { margin-top: 14px; }
+
+  /* Checklist de presupuesto */
+  .checklist { list-style: none; margin: 0; padding: 0; }
+  .checklist li { border-top: 1px solid var(--linea); }
+  .checklist li:first-child { border-top: 0; }
+  .item { width: 100%; display: flex; align-items: center; gap: 14px; background: transparent; border: 0; font: inherit; color: var(--tinta); padding: 14px 2px; text-align: left; cursor: pointer; min-height: 54px; }
+  .item .caja { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--tinta-suave); flex-shrink: 0; display: grid; place-items: center; }
+  .item[aria-checked="true"] .caja { background: var(--ingreso); border-color: var(--ingreso); }
+  .item[aria-checked="true"] .caja::after { content: ""; width: 6px; height: 12px; border: solid var(--fondo); border-width: 0 3px 3px 0; transform: rotate(45deg) translate(-1px, -1px); }
+  .item .nombre { flex: 1; font-size: 17px; }
+  .item .cifra { font-variant-numeric: tabular-nums; color: var(--tinta-suave); }
+  .item[aria-checked="true"] .nombre { text-decoration: line-through; color: var(--tinta-suave); }
   @media (prefers-reduced-motion: no-preference) {
     .aviso { transition: color .15s; }
   }
@@ -237,6 +250,22 @@
     <div id="avisoResumen" class="aviso" role="status"></div>
   </section>
 
+  <!-- Pantalla: presupuesto como checklist -->
+  <section id="pantallaPresu" class="oculto">
+    <header class="barra">
+      <div class="ciclo">Ciclo <b id="preCiclo">—</b></div>
+      <button id="btnActualizarPre" class="link">Actualizar</button>
+    </header>
+    <div class="tarjeta">
+      <div class="fila-tot"><span id="preConteo">—</span><b id="prePend"></b></div>
+      <div class="pista"><div id="preBar" style="width:0%"></div></div>
+      <div id="preNota" class="nota"></div>
+    </div>
+    <button id="btnOcultarPagados" class="link">Ocultar pagados</button>
+    <ul id="preLista" class="checklist"></ul>
+    <div id="avisoPre" class="aviso" role="status"></div>
+  </section>
+
   <!-- Pantalla 4: largo plazo -->
   <section id="pantallaLargo" class="oculto">
     <header class="barra">
@@ -318,6 +347,7 @@
   <div class="interior">
     <button id="navRegistro" aria-current="page">Registrar</button>
     <button id="navResumen" aria-current="false">Resumen</button>
+    <button id="navPresu" aria-current="false">Presupuesto</button>
     <button id="navLargo" aria-current="false">Largo plazo</button>
     <button id="navAjustes" aria-current="false">Config</button>
   </div>
@@ -360,11 +390,13 @@
     $('pantallaConexion').classList.toggle('oculto', cual !== 'conexion');
     $('pantallaRegistro').classList.toggle('oculto', cual !== 'registro');
     $('pantallaResumen').classList.toggle('oculto', cual !== 'resumen');
+    $('pantallaPresu').classList.toggle('oculto', cual !== 'presu');
     $('pantallaLargo').classList.toggle('oculto', cual !== 'largo');
     $('pantallaAjustes').classList.toggle('oculto', cual !== 'ajustes');
     $('nav').classList.toggle('oculto', cual === 'conexion');
     $('navRegistro').setAttribute('aria-current', cual === 'registro' ? 'page' : 'false');
     $('navResumen').setAttribute('aria-current', cual === 'resumen' ? 'page' : 'false');
+    $('navPresu').setAttribute('aria-current', cual === 'presu' ? 'page' : 'false');
     $('navLargo').setAttribute('aria-current', cual === 'largo' ? 'page' : 'false');
     $('navAjustes').setAttribute('aria-current', cual === 'ajustes' ? 'page' : 'false');
   }
@@ -949,11 +981,90 @@
     }
   }
 
+  // ---------- Presupuesto (checklist) ----------
+  let preDatos = null;
+  let preOcultar = false;
+
+  function dibujarPresupuesto() {
+    const r = preDatos;
+    const m = monedaActual();
+    $('preCiclo').textContent = r.ciclo;
+    const pagados = r.items.filter(x => x.pagado).length;
+    const total = r.items.reduce((a, x) => a + x.monto, 0);
+    const monto = r.items.filter(x => x.pagado).reduce((a, x) => a + x.monto, 0);
+    $('preConteo').textContent = pagados + ' de ' + r.items.length + ' pagados';
+    $('prePend').textContent = 'Pendiente ' + m + ' ' + fmt(total - monto);
+    $('preBar').style.width = (total > 0 ? (monto / total) * 100 : 0) + '%';
+    $('preNota').textContent = 'Pagado ' + m + ' ' + fmt(monto) + ' de ' + fmt(total);
+    $('btnOcultarPagados').textContent = preOcultar ? 'Mostrar todo' : 'Ocultar pagados';
+
+    const ul = $('preLista');
+    ul.innerHTML = '';
+    r.items.forEach(item => {
+      if (preOcultar && item.pagado) return;
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'item';
+      b.setAttribute('role', 'checkbox');
+      b.setAttribute('aria-checked', item.pagado ? 'true' : 'false');
+      const caja = document.createElement('span'); caja.className = 'caja';
+      const nombre = document.createElement('span'); nombre.className = 'nombre'; nombre.textContent = item.concepto;
+      const cifra = document.createElement('span'); cifra.className = 'cifra'; cifra.textContent = fmt(item.monto);
+      b.appendChild(caja); b.appendChild(nombre); b.appendChild(cifra);
+      b.addEventListener('click', () => alternarPagado(item));
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    if (!ul.children.length) {
+      const li = document.createElement('li');
+      li.style.padding = '16px 2px';
+      li.className = 'nota';
+      li.textContent = r.items.length ? 'Ya pagaste todo lo de este ciclo.' : 'No hay líneas en tu presupuesto.';
+      ul.appendChild(li);
+    }
+  }
+
+  async function cargarPresupuesto() {
+    aviso('avisoPre', 'Cargando…');
+    try {
+      const r = await api('getPresupuesto');
+      if (!r.ok) {
+        if (r.error === 'Clave incorrecta') { desconectar(); return aviso('avisoConexion', 'La clave ya no es válida. Vuelve a conectar.', 'mal'); }
+        throw new Error(r.error || 'Error desconocido');
+      }
+      preDatos = r;
+      dibujarPresupuesto();
+      aviso('avisoPre', '');
+    } catch (e) {
+      aviso('avisoPre', 'No se pudo cargar el presupuesto: ' + e.message, 'mal');
+    }
+  }
+
+  async function alternarPagado(item) {
+    item.pagado = !item.pagado;       // se marca al instante
+    dibujarPresupuesto();
+    aviso('avisoPre', '');
+    try {
+      const r = await api('setPagado', { fila: item.fila, concepto: item.concepto, pagado: item.pagado });
+      if (!r.ok) throw new Error(r.error || 'Error desconocido');
+    } catch (e) {
+      item.pagado = !item.pagado;     // si falla, vuelve atrás
+      dibujarPresupuesto();
+      aviso('avisoPre', 'No se guardó "' + item.concepto + '": ' + e.message, 'mal');
+    }
+  }
+
+  function irAPresupuesto() { mostrar('presu'); cargarPresupuesto(); }
+
   // ---------- Eventos ----------
   $('btnConectar').addEventListener('click', conectar);
   $('navRegistro').addEventListener('click', irARegistro);
   $('navResumen').addEventListener('click', irAResumen);
   $('navLargo').addEventListener('click', irALargo);
+  $('navPresu').addEventListener('click', irAPresupuesto);
+  $('btnActualizarPre').addEventListener('click', cargarPresupuesto);
+  $('btnOcultarPagados').addEventListener('click', () => { preOcultar = !preOcultar; if (preDatos) dibujarPresupuesto(); });
   $('navAjustes').addEventListener('click', irAAjustes);
   $('btnGuardarAjustes').addEventListener('click', guardarAjustes);
   ['inInicio', 'inSiguiente', 'inUmbral', 'inTC'].forEach(id => $(id).addEventListener('input', () => { ajTocado = true; pintarFinCiclo(); }));
