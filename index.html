@@ -166,6 +166,25 @@
   .item .nombre { flex: 1; font-size: 17px; }
   .item .cifra { font-variant-numeric: tabular-nums; color: var(--tinta-suave); }
   .item[aria-checked="true"] .nombre { text-decoration: line-through; color: var(--tinta-suave); }
+
+  /* Presupuesto en dos secciones */
+  .cab-seccion { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 18px 0 4px; }
+  .cab-seccion h2.sub { margin: 0; }
+  .item .centro { flex: 1; min-width: 0; }
+  .item .centro .nombre { display: block; }
+  .item .avance { font-size: 13px; color: var(--tinta-suave); margin-top: 4px; }
+  .item .avance.sobre { color: var(--debito); font-weight: 600; }
+  .pista.fina { height: 6px; margin-top: 6px; }
+
+  /* Torta de Resumen */
+  .torta { display: flex; justify-content: center; margin: 8px 0 14px; }
+  .torta svg { max-width: 100%; height: auto; }
+  .leyenda { list-style: none; margin: 0; padding: 0; }
+  .leyenda li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--linea); font-variant-numeric: tabular-nums; }
+  .leyenda .punto { width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; }
+  .leyenda .nom { flex: 1; }
+  .leyenda .pct { font-weight: 700; min-width: 52px; text-align: right; }
+  .leyenda .importe { color: var(--tinta-suave); min-width: 84px; text-align: right; font-size: 14px; }
   @media (prefers-reduced-motion: no-preference) {
     .aviso { transition: color .15s; }
   }
@@ -245,6 +264,11 @@
       <div id="ritDiasNota" class="nota"></div>
       <div id="ritDif" class="nota" style="margin-top:12px"></div>
     </div>
+    <div class="tarjeta" id="resTorta">
+      <h2 class="sub">Reparto del gasto</h2>
+      <div id="tortaSvg" class="torta"></div>
+      <ul id="tortaLeyenda" class="leyenda"></ul>
+    </div>
     <h2 class="sub">Por categoría</h2>
     <div id="resLista"></div>
     <div id="avisoResumen" class="aviso" role="status"></div>
@@ -256,13 +280,12 @@
       <div class="ciclo">Ciclo <b id="preCiclo">—</b></div>
       <button id="btnActualizarPre" class="link">Actualizar</button>
     </header>
-    <div class="tarjeta">
-      <div class="fila-tot"><span id="preConteo">—</span><b id="prePend"></b></div>
-      <div class="pista"><div id="preBar" style="width:0%"></div></div>
-      <div id="preNota" class="nota"></div>
-    </div>
     <button id="btnOcultarPagados" class="link">Ocultar pagados</button>
+    <div class="cab-seccion"><h2 class="sub">Por pagar</h2><span id="prePorPagar" class="nota"></span></div>
     <ul id="preLista" class="checklist"></ul>
+    <div class="cab-seccion"><h2 class="sub">Se va gastando</h2></div>
+    <p class="nota" style="margin:0 0 4px">Márcalas al cierre del mes.</p>
+    <ul id="preListaGradual" class="checklist"></ul>
     <div id="avisoPre" class="aviso" role="status"></div>
   </section>
 
@@ -577,6 +600,8 @@
     const alerta = $('resAlerta');
     alerta.classList.toggle('oculto', !r.cicloTerminado);
     alerta.textContent = r.cicloTerminado ? 'Este ciclo ya terminó. Cuando cobres, actualiza las fechas en la pestaña Config.' : '';
+
+    dibujarTorta(r.porCategoria || []);
 
     const rg = r.ritmo || { gastado: 0, presupuesto: 0, diasTranscurridos: 0, diasCiclo: 0 };
     const pg = rg.presupuesto > 0 ? (rg.gastado / rg.presupuesto) * 100 : 0;
@@ -985,44 +1010,66 @@
   let preDatos = null;
   let preOcultar = false;
 
-  function dibujarPresupuesto() {
-    const r = preDatos;
+  function crearItemPresupuesto(item) {
     const m = monedaActual();
-    $('preCiclo').textContent = r.ciclo;
-    const pagados = r.items.filter(x => x.pagado).length;
-    const total = r.items.reduce((a, x) => a + x.monto, 0);
-    const monto = r.items.filter(x => x.pagado).reduce((a, x) => a + x.monto, 0);
-    $('preConteo').textContent = pagados + ' de ' + r.items.length + ' pagados';
-    $('prePend').textContent = 'Pendiente ' + m + ' ' + fmt(total - monto);
-    $('preBar').style.width = (total > 0 ? (monto / total) * 100 : 0) + '%';
-    $('preNota').textContent = 'Pagado ' + m + ' ' + fmt(monto) + ' de ' + fmt(total);
-    $('btnOcultarPagados').textContent = preOcultar ? 'Mostrar todo' : 'Ocultar pagados';
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'item';
+    b.setAttribute('role', 'checkbox');
+    b.setAttribute('aria-checked', item.pagado ? 'true' : 'false');
+    const caja = document.createElement('span'); caja.className = 'caja';
+    const centro = document.createElement('span'); centro.className = 'centro';
+    const nombre = document.createElement('span'); nombre.className = 'nombre'; nombre.textContent = item.concepto;
+    centro.appendChild(nombre);
+    if (item.gradual && item.gastado !== null && item.gastado !== undefined) {
+      const sobre = item.gastado > item.monto;
+      const av = document.createElement('span');
+      av.className = 'avance' + (sobre ? ' sobre' : '');
+      av.style.display = 'block';
+      av.textContent = 'Llevas ' + m + ' ' + fmt(item.gastado) + ' de ' + fmt(item.monto) + (sobre ? ' (te pasaste)' : '');
+      centro.appendChild(av);
+      const pista = document.createElement('span'); pista.className = 'pista fina'; pista.style.display = 'block';
+      const rel = document.createElement('span'); rel.style.display = 'block'; rel.style.height = '100%'; rel.style.borderRadius = '999px';
+      rel.style.width = Math.min(item.monto > 0 ? (item.gastado / item.monto) * 100 : 0, 100) + '%';
+      rel.style.background = sobre ? 'var(--debito)' : 'var(--accion)';
+      pista.appendChild(rel);
+      centro.appendChild(pista);
+    }
+    const cifra = document.createElement('span'); cifra.className = 'cifra'; cifra.textContent = fmt(item.monto);
+    b.appendChild(caja); b.appendChild(centro); b.appendChild(cifra);
+    b.addEventListener('click', () => alternarPagado(item));
+    li.appendChild(b);
+    return li;
+  }
 
-    const ul = $('preLista');
+  function llenarListaPresupuesto(ul, lista, vacio) {
     ul.innerHTML = '';
-    r.items.forEach(item => {
+    // Pendientes primero; los pagados bajan al final
+    const ordenada = lista.filter(x => !x.pagado).concat(lista.filter(x => x.pagado));
+    ordenada.forEach(item => {
       if (preOcultar && item.pagado) return;
-      const li = document.createElement('li');
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'item';
-      b.setAttribute('role', 'checkbox');
-      b.setAttribute('aria-checked', item.pagado ? 'true' : 'false');
-      const caja = document.createElement('span'); caja.className = 'caja';
-      const nombre = document.createElement('span'); nombre.className = 'nombre'; nombre.textContent = item.concepto;
-      const cifra = document.createElement('span'); cifra.className = 'cifra'; cifra.textContent = fmt(item.monto);
-      b.appendChild(caja); b.appendChild(nombre); b.appendChild(cifra);
-      b.addEventListener('click', () => alternarPagado(item));
-      li.appendChild(b);
-      ul.appendChild(li);
+      ul.appendChild(crearItemPresupuesto(item));
     });
     if (!ul.children.length) {
       const li = document.createElement('li');
-      li.style.padding = '16px 2px';
+      li.style.padding = '14px 2px';
       li.className = 'nota';
-      li.textContent = r.items.length ? 'Ya pagaste todo lo de este ciclo.' : 'No hay líneas en tu presupuesto.';
+      li.textContent = lista.length ? 'Todo marcado.' : vacio;
       ul.appendChild(li);
     }
+  }
+
+  function dibujarPresupuesto() {
+    const r = preDatos;
+    $('preCiclo').textContent = r.ciclo;
+    $('btnOcultarPagados').textContent = preOcultar ? 'Mostrar todo' : 'Ocultar pagados';
+    const porPagar = r.items.filter(x => !x.gradual);
+    const gradual = r.items.filter(x => x.gradual);
+    const pendientes = porPagar.filter(x => !x.pagado).length;
+    $('prePorPagar').textContent = pendientes === 1 ? '1 pendiente' : pendientes + ' pendientes';
+    llenarListaPresupuesto($('preLista'), porPagar, 'No hay líneas por pagar.');
+    llenarListaPresupuesto($('preListaGradual'), gradual, 'Ninguna línea marcada como "Gradual" en la columna Tipo del Sheets.');
   }
 
   async function cargarPresupuesto() {
@@ -1056,6 +1103,76 @@
   }
 
   function irAPresupuesto() { mostrar('presu'); cargarPresupuesto(); }
+
+  // ---------- Torta de Resumen ----------
+  const COLORES_TORTA = { Need: '#2F5BEA', Want: '#C2541B', Rent: '#0F8B6D', Savings: '#7A4FD1' };
+
+  function dibujarTorta(lista) {
+    const m = monedaActual();
+    const total = lista.reduce((a, x) => a + x.real, 0);
+    const cont = $('tortaSvg');
+    const ley = $('tortaLeyenda');
+    cont.innerHTML = '';
+    ley.innerHTML = '';
+    if (!(total > 0)) {
+      cont.className = 'nota';
+      cont.textContent = 'Aún no hay gastos en este ciclo.';
+      return;
+    }
+    cont.className = 'torta';
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 200 200');
+    svg.setAttribute('width', '200');
+    svg.setAttribute('height', '200');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Reparto del gasto del ciclo por categoría');
+    const cx = 100, cy = 100, r = 92;
+    let ang = -Math.PI / 2;
+    lista.filter(x => x.real > 0).forEach(x => {
+      const frac = x.real / total;
+      const fin = ang + frac * 2 * Math.PI;
+      let el;
+      if (frac >= 0.9999) {
+        el = document.createElementNS(NS, 'circle');
+        el.setAttribute('cx', cx); el.setAttribute('cy', cy); el.setAttribute('r', r);
+      } else {
+        const x1 = cx + r * Math.cos(ang), y1 = cy + r * Math.sin(ang);
+        const x2 = cx + r * Math.cos(fin), y2 = cy + r * Math.sin(fin);
+        el = document.createElementNS(NS, 'path');
+        el.setAttribute('d', 'M' + cx + ',' + cy + ' L' + x1 + ',' + y1 + ' A' + r + ',' + r + ' 0 ' + (frac > 0.5 ? 1 : 0) + ' 1 ' + x2 + ',' + y2 + ' Z');
+      }
+      el.setAttribute('fill', COLORES_TORTA[x.categoria] || '#888');
+      el.style.stroke = 'var(--superficie)';
+      el.style.strokeWidth = '2';
+      svg.appendChild(el);
+      if (frac >= 0.07) {
+        const medio = ang + (fin - ang) / 2;
+        const t = document.createElementNS(NS, 'text');
+        t.setAttribute('x', cx + r * 0.62 * Math.cos(medio));
+        t.setAttribute('y', cy + r * 0.62 * Math.sin(medio));
+        t.setAttribute('text-anchor', 'middle');
+        t.setAttribute('dominant-baseline', 'middle');
+        t.setAttribute('fill', '#FFFFFF');
+        t.setAttribute('font-size', '15');
+        t.setAttribute('font-weight', '700');
+        t.textContent = Math.round(frac * 100) + '%';
+        svg.appendChild(t);
+      }
+      ang = fin;
+    });
+    cont.appendChild(svg);
+
+    lista.forEach(x => {
+      const li = document.createElement('li');
+      const punto = document.createElement('span'); punto.className = 'punto'; punto.style.background = COLORES_TORTA[x.categoria] || '#888';
+      const nom = document.createElement('span'); nom.className = 'nom'; nom.textContent = x.categoria;
+      const pct = document.createElement('span'); pct.className = 'pct'; pct.textContent = ((x.real / total) * 100).toFixed(1) + '%';
+      const importe = document.createElement('span'); importe.className = 'importe'; importe.textContent = m + ' ' + fmt(x.real);
+      li.appendChild(punto); li.appendChild(nom); li.appendChild(pct); li.appendChild(importe);
+      ley.appendChild(li);
+    });
+  }
 
   // ---------- Eventos ----------
   $('btnConectar').addEventListener('click', conectar);
