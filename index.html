@@ -185,6 +185,7 @@
   .leyenda .nom { flex: 1; }
   .leyenda .pct { font-weight: 700; min-width: 52px; text-align: right; }
   .leyenda .importe { color: var(--tinta-suave); min-width: 84px; text-align: right; font-size: 14px; }
+  textarea.texto { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--tinta); background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px; margin-top: 12px; resize: none; }
   @media (prefers-reduced-motion: no-preference) {
     .aviso { transition: color .15s; }
   }
@@ -361,6 +362,15 @@
 
       <button id="btnGuardarAjustes" class="guardar menor">Guardar config</button>
       <div id="avisoAjustes" class="aviso" role="status"></div>
+    </div>
+
+    <div class="tarjeta" style="margin-top:18px">
+      <h2 class="sub">Análisis mensual</h2>
+      <p class="chica">Prepara un resumen de tu ciclo actual y el anterior, el presupuesto, el largo plazo y las metas. Después lo copias y lo pegas en el chat con Claude.</p>
+      <button id="btnExport" class="guardar menor">Preparar para análisis</button>
+      <textarea id="exportTexto" class="texto oculto" readonly rows="6" aria-label="Texto para el análisis"></textarea>
+      <button id="btnCopiarExport" class="guardar menor oculto">Copiar texto</button>
+      <div id="avisoExport" class="aviso" role="status"></div>
     </div>
   </section>
 
@@ -1174,6 +1184,45 @@
     });
   }
 
+  // ---------- Exportar para análisis ----------
+  async function prepararExport() {
+    $('btnExport').disabled = true;
+    aviso('avisoExport', 'Preparando…');
+    $('exportTexto').classList.add('oculto');
+    $('btnCopiarExport').classList.add('oculto');
+    try {
+      const r = await api('getExport');
+      if (!r.ok) {
+        if (r.error === 'Clave incorrecta') { desconectar(); return aviso('avisoConexion', 'La clave ya no es válida. Vuelve a conectar.', 'mal'); }
+        throw new Error(r.error || 'Error desconocido');
+      }
+      $('exportTexto').value = r.texto;
+      $('exportTexto').classList.remove('oculto');
+      $('btnCopiarExport').classList.remove('oculto');
+      aviso('avisoExport', 'Listo (' + r.lineas + ' líneas). Toca "Copiar texto" y pégalo en el chat con Claude.', 'ok');
+    } catch (e) {
+      aviso('avisoExport', 'No se pudo preparar: ' + e.message, 'mal');
+    } finally {
+      $('btnExport').disabled = false;
+    }
+  }
+
+  async function copiarExport() {
+    const ta = $('exportTexto');
+    let copiado = false;
+    try {
+      await navigator.clipboard.writeText(ta.value);
+      copiado = true;
+    } catch (e) {
+      try {
+        ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+        copiado = document.execCommand('copy');
+      } catch (e2) { copiado = false; }
+    }
+    if (copiado) aviso('avisoExport', 'Copiado. Pégalo en el chat con Claude.', 'ok');
+    else aviso('avisoExport', 'No se pudo copiar solo. Mantén presionado el texto, elige "Seleccionar todo" y luego "Copiar".', 'mal');
+  }
+
   // ---------- Eventos ----------
   $('btnConectar').addEventListener('click', conectar);
   $('navRegistro').addEventListener('click', irARegistro);
@@ -1184,6 +1233,8 @@
   $('btnOcultarPagados').addEventListener('click', () => { preOcultar = !preOcultar; if (preDatos) dibujarPresupuesto(); });
   $('navAjustes').addEventListener('click', irAAjustes);
   $('btnGuardarAjustes').addEventListener('click', guardarAjustes);
+  $('btnExport').addEventListener('click', prepararExport);
+  $('btnCopiarExport').addEventListener('click', copiarExport);
   ['inInicio', 'inSiguiente', 'inUmbral', 'inTC'].forEach(id => $(id).addEventListener('input', () => { ajTocado = true; pintarFinCiclo(); }));
   $('btnActualizarLP').addEventListener('click', cargarLargoPlazo);
   $('tipoLPIng').addEventListener('click', () => ponerTipoLP('ingreso'));
